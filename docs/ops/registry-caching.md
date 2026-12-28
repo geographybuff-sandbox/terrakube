@@ -54,7 +54,7 @@ When the [module refresh](module-version-refresh.md) finds that the tag of a ver
 * When the last tag of a repository is deleted, nothing is deleted: a repository without tags counts as a failed refresh.
 * Module details that are already cached can show the old code for up to 10 minutes.
 * An archive that was outdated before the upgrade stays if the refresh had already recorded the new commit. Delete it by hand.
-* A clone of the old commit that is stored only after the deletion brings the old code back. Delete the archive by hand, or move the tag again.
+* After a replica has packed and stored a version, it reads the version from the API once more. When the tag moved meanwhile, or the API does not answer, it deletes the archive again and answers with an error; the next download packs the new code. The registry's storage credentials need permission to delete `module.zip` objects for this.
 
 ## Module download counts
 

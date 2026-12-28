@@ -7,12 +7,14 @@ import io.terrakube.client.model.graphql.queries.search.module.SearchOrganizatio
 import io.terrakube.client.model.organization.module.Module;
 import io.terrakube.client.model.organization.module.ModuleAttributes;
 import io.terrakube.client.model.organization.module.ModuleRequest;
+import io.terrakube.client.model.organization.module.version.ModuleVersionAttributes;
 import io.terrakube.client.model.organization.ssh.Ssh;
 import io.terrakube.client.model.organization.vcs.github_app_token.GitHubAppToken;
 import io.terrakube.client.model.response.Response;
 import io.terrakube.common.vcs.VcsGitSourceValidator;
 import io.terrakube.registry.configuration.CacheConfig;
 import io.terrakube.registry.plugin.storage.StorageService;
+import io.terrakube.registry.plugin.storage.StorageUnavailableException;
 import io.terrakube.registry.service.git.InvalidModuleSourceException;
 import io.terrakube.registry.service.git.ModuleVersionDownload;
 import io.terrakube.registry.service.search.CommonSearchService;
@@ -30,6 +32,7 @@ import org.springframework.stereotype.Service;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -228,14 +231,8 @@ public class ModuleServiceImpl implements ModuleService {
         String folder = module.getAttributes().getFolder();
         String tagPrefix = module.getAttributes().getTagPrefix();
 
-        String gitTag = Optional.ofNullable(terrakubeClient.getAllVersionsByOrganizationIdAndModuleId(organizationId, module.getId()))
-                .map(Response::getData)
-                .orElseGet(Collections::emptyList)
-                .stream()
-                .filter(moduleVersion -> version.equals(moduleVersion.getAttributes().getVersion()))
-                .findFirst()
-                .map(moduleVersion -> moduleVersion.getAttributes().getGitTag())
-                .orElse(null);
+        ModuleVersionAttributes moduleVersion = getVersion(organizationId, module, version);
+        String gitTag = moduleVersion.getGitTag();
 
         if (module.getRelationships().getVcs().getData() != null) {
             if (registryVcsClient == null) {
@@ -269,10 +266,52 @@ public class ModuleServiceImpl implements ModuleService {
 
         ModuleVersionDownload download = new ModuleVersionDownload(moduleSource, version, gitTag, vcsType,
                 vcsConnectionType, accessToken, tagPrefix, folder);
+        boolean packs = !storageService.moduleExists(organizationName, moduleName, providerName, version);
         moduleVersionPath = storageService.searchModule(organizationName, moduleName, providerName, download);
+        if (packs) {
+            checkStoredArchive(organizationName, organizationId, moduleName, providerName, version,
+                    codeOrigin(module, moduleVersion));
+        }
 
         log.info("Registry Path: {} (resolved git tag: {})", moduleVersionPath, gitTag);
         return moduleVersionPath;
+    }
+
+    private ModuleVersionAttributes getVersion(String organizationId, Module module, String version) {
+        return Optional.ofNullable(terrakubeClient.getAllVersionsByOrganizationIdAndModuleId(organizationId, module.getId()))
+                .map(Response::getData)
+                .orElseGet(Collections::emptyList)
+                .stream()
+                .map(moduleVersion -> moduleVersion.getAttributes())
+                .filter(attributes -> version.equals(attributes.getVersion()))
+                .findFirst()
+                .orElseGet(ModuleVersionAttributes::new);
+    }
+
+    private static List<String> codeOrigin(Module module, ModuleVersionAttributes version) {
+        return Arrays.asList(module.getAttributes().getSource(), module.getAttributes().getFolder(),
+                module.getAttributes().getTagPrefix(), version.getGitTag(), version.getCommit());
+    }
+
+    // The tag may have moved while it was cloned, and the API may have deleted the old archive before this one was
+    // stored. A move that is recorded after this check needs nothing: the API's deletion then finds this archive.
+    private void checkStoredArchive(String organizationName, String organizationId, String moduleName,
+            String providerName, String version, List<String> packed) {
+        boolean current = false;
+        try {
+            Module module = terrakubeClient.getModuleByNameAndProvider(organizationId, moduleName, providerName).getData()
+                    .get(0);
+            current = packed.equals(codeOrigin(module, getVersion(organizationId, module, version)));
+        } finally {
+            // Also when the API did not answer: a stored archive is never checked again.
+            if (!current) {
+                storageService.deleteModule(organizationName, moduleName, providerName, version);
+            }
+        }
+        if (!current) {
+            throw new StorageUnavailableException("Module version " + version + " of " + moduleName
+                    + " changed while it was packed", null);
+        }
     }
 
     @Override

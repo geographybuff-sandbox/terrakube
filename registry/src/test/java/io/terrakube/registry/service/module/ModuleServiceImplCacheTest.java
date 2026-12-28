@@ -204,7 +204,8 @@ class ModuleServiceImplCacheTest {
         executorService.shutdown();
 
         verify(commonSearchService, times(1)).getOrganizationId("org");
-        verify(terrakubeClient, times(1)).getModuleByNameAndProvider("org-id", "module", "aws");
+        // Once to pack the version and once to check it after the upload.
+        verify(terrakubeClient, times(2)).getModuleByNameAndProvider("org-id", "module", "aws");
         verify(storageService, times(1)).searchModule(anyString(), anyString(), anyString(), any());
     }
 
@@ -243,6 +244,7 @@ class ModuleServiceImplCacheTest {
         when(terrakubeClient.getAllVersionsByOrganizationIdAndModuleId("org-id", "module-id"))
                 .thenReturn(versionResponse);
 
+        when(storageService.moduleExists("org", "module", "aws", "1.0.0")).thenReturn(true);
         when(storageService.searchModule(anyString(), anyString(), anyString(), any()))
                 .thenReturn("https://registry.example.com/terraform/modules/v1/download/org/module/aws/1.0.0/module.zip");
 

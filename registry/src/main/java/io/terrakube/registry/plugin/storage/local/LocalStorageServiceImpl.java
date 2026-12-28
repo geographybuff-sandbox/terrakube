@@ -75,6 +75,17 @@ public class LocalStorageServiceImpl implements StorageService {
     }
 
     @Override
+    public void deleteModule(String organizationName, String moduleName, String providerName, String moduleVersion) {
+        Path archive = Path.of(FileUtils.getUserDirectoryPath().concat(String.format(MODULE_LOCATION_ZIP,
+                organizationName, moduleName, providerName, moduleVersion)));
+        try {
+            Files.deleteIfExists(archive);
+        } catch (IOException e) {
+            throw new StorageUnavailableException("Failed to delete " + archive, e);
+        }
+    }
+
+    @Override
     public Optional<InputStream> readObject(String key) {
         Path file = resolveKey(key);
         try {

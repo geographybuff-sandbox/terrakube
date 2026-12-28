@@ -163,6 +163,16 @@ public class GcpStorageServiceImpl implements StorageService {
     }
 
     @Override
+    public void deleteModule(String organizationName, String moduleName, String providerName, String moduleVersion) {
+        String key = String.format(GCP_ZIP_MODULE_LOCATION, organizationName, moduleName, providerName, moduleVersion);
+        try {
+            storage.delete(BlobId.of(bucketName, key));
+        } catch (StorageException e) {
+            throw new StorageUnavailableException("Failed to delete GCS object " + key, e);
+        }
+    }
+
+    @Override
     public Optional<InputStream> readObject(String key) {
         try {
             Blob blob = storage.get(BlobId.of(bucketName, key));

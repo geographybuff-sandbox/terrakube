@@ -234,6 +234,16 @@ public class AzureStorageServiceImpl implements StorageService {
     }
 
     @Override
+    public void deleteModule(String organizationName, String moduleName, String providerName, String moduleVersion) {
+        String blobName = String.format(BLOB_ZIP_MODULE_LOCATION, organizationName, moduleName, providerName, moduleVersion);
+        try {
+            blobServiceClient.getBlobContainerClient(CONTAINER_NAME).getBlobClient(blobName).deleteIfExists();
+        } catch (BlobStorageException e) {
+            throw new StorageUnavailableException("Failed to delete blob " + blobName, e);
+        }
+    }
+
+    @Override
     public Optional<InputStream> readObject(String key) {
         try {
             return Optional.of(blobServiceClient.getBlobContainerClient(CONTAINER_NAME).getBlobClient(key)

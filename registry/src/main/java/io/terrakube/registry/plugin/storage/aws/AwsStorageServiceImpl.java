@@ -138,6 +138,17 @@ public class AwsStorageServiceImpl implements StorageService {
     }
 
     @Override
+    public void deleteModule(String organizationName, String moduleName, String providerName, String moduleVersion) {
+        String key = String.format(BUCKET_ZIP_MODULE_LOCATION, organizationName, moduleName, providerName, moduleVersion);
+        try {
+            s3client.deleteObject(DeleteObjectRequest.builder().bucket(bucketName).key(key).build());
+        } catch (SdkException e) {
+            log.error(S3_ERROR_LOG, key, e.getMessage());
+            throw new StorageUnavailableException("Failed to delete S3 object " + key, e);
+        }
+    }
+
+    @Override
     public Optional<InputStream> readObject(String key) {
         try {
             return Optional.of(s3client.getObject(GetObjectRequest.builder().bucket(bucketName).key(key).build()));

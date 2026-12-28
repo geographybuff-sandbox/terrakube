@@ -16,6 +16,9 @@ public interface StorageService {
     /** Whether the module.zip is stored. The API deletes it when the version's tag moved. */
     boolean moduleExists(String organizationName, String moduleName, String providerName, String moduleVersion);
 
+    /** Deletes the module.zip. A missing one is a success. */
+    void deleteModule(String organizationName, String moduleName, String providerName, String moduleVersion);
+
     /**
      * Returns a short-lived, directly-downloadable URL for the module ZIP when the storage
      * backend supports redirecting clients instead of proxying bytes through the registry pod.
